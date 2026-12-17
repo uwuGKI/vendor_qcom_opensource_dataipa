@@ -1247,3 +1247,5 @@ void ipa_gsb_register(void)
 
 MODULE_LICENSE("GPL v2");
 MODULE_DESCRIPTION("ipa gsb driver");
+
+MODULE_IMPORT_NS("DMA_BUF");

@@ -360,8 +360,7 @@ static void __map_smmu_info(struct device *dev,
 
 			IMP_DBG("mapping 0x%lx to 0x%pa size %d\n",
 				iova_p, &pa_p, size_p);
-			iommu_map(domain,
-				iova_p, pa_p, size_p, prot);
+			iommu_map(domain, iova_p, pa_p, size_p, prot, GFP_KERNEL);
 		} else {
 			IMP_DBG("unmapping 0x%lx to 0x%pa size %d\n",
 				iova_p, &pa_p, size_p);
@@ -1044,7 +1043,7 @@ static int imp_probe(struct platform_device *pdev)
 	return 0;
 }
 
-static int imp_remove(struct platform_device *pdev)
+static void imp_remove(struct platform_device *pdev)
 {
 	IMP_FUNC_ENTRY();
 	mhi_driver_unregister(&mhi_driver);
@@ -1062,7 +1061,7 @@ static int imp_remove(struct platform_device *pdev)
 	imp_ctx->in_lpm = false;
 	mutex_unlock(&imp_ctx->lpm_mutex);
 
-	return 0;
+	return;
 }
 
 static const struct of_device_id imp_dt_match[] = {
@@ -1173,3 +1172,5 @@ void imp_handle_modem_shutdown(void)
 
 MODULE_LICENSE("GPL v2");
 MODULE_DESCRIPTION("IPA MHI Proxy Driver");
+
+MODULE_IMPORT_NS("DMA_BUF");

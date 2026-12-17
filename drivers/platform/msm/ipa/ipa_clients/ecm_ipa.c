@@ -1635,3 +1635,5 @@ MODULE_DESCRIPTION("ECM IPA network interface");
 
 late_initcall(ecm_ipa_init_module);
 module_exit(ecm_ipa_cleanup_module);
+
+MODULE_IMPORT_NS("DMA_BUF");

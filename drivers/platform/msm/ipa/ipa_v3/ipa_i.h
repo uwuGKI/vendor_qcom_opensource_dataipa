@@ -1674,10 +1674,12 @@ struct ipa3_active_clients {
 	int bus_vote_idx;
 };
 
+#ifdef CONFIG_DISABLE_IPA_WAKELOCKS
 struct ipa3_wakelock_ref_cnt {
 	spinlock_t spinlock;
 	int cnt;
 };
+#endif
 
 struct ipa3_tag_completion {
 	struct completion comp;
@@ -2463,8 +2465,10 @@ struct ipa3_context {
 	bool gsi_ch20_wa;
 	bool s1_bypass_arr[IPA_SMMU_CB_MAX];
 	u32 wdi_map_cnt;
+#ifndef CONFIG_DISABLE_IPA_WAKELOCKS
 	struct wakeup_source *w_lock;
 	struct ipa3_wakelock_ref_cnt wakelock_ref_cnt;
+#endif
 	/* RMNET_IOCTL_INGRESS_FORMAT_AGG_DATA */
 	bool ipa_client_apps_wan_cons_agg_gro;
 	/* M-release support to know client pipes */
@@ -2524,8 +2528,9 @@ struct ipa3_context {
 	bool lan_rx_napi_enable;
 	bool tx_napi_enable;
 	bool tx_poll;
-	struct net_device generic_ndev;
+	struct net_device *generic_ndev;
 	struct napi_struct napi_lan_rx;
+	bool napi_lan_rx_enabled;
 	u32 icc_num_cases;
 	u32 icc_num_paths;
 	u32 icc_clk[IPA_ICC_LVL_MAX][IPA_ICC_PATH_MAX][IPA_ICC_TYPE_MAX];

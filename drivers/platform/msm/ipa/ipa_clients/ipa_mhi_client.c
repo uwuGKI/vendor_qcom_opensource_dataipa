@@ -2629,7 +2629,7 @@ const struct mhi_dma_ops ipa_dma_mhi_driver_ops = {
 	.mhi_dma_suspend = ipa_mhi_dma_suspend,
 };
 
-int ipa_dma_mhi_provide_ops()
+int ipa_dma_mhi_provide_ops(void)
 {
 	return mhi_dma_provide_ops(&ipa_dma_mhi_driver_ops);
 }
@@ -2638,3 +2638,5 @@ EXPORT_SYMBOL(ipa_dma_mhi_provide_ops);
 
 MODULE_LICENSE("GPL v2");
 MODULE_DESCRIPTION("IPA MHI client driver");
+
+MODULE_IMPORT_NS("DMA_BUF");

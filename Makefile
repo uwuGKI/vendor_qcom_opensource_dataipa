@@ -1,7 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
-
-all:
-	cd drivers/platform/msm/ && $(MAKE)
-
-obj-m += drivers/platform/msm/
-
+# SPDX-License-Identifier: GPL-2.0
+all: modules
+modules modules_install clean:
+	$(MAKE) -C $(KERNEL_SRC) M=$(M) $(KBUILD_OPTIONS) $@

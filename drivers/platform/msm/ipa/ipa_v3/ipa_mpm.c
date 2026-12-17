@@ -675,7 +675,7 @@ static dma_addr_t ipa_mpm_smmu_map(void *va_addr,
 			IPA_MPM_ERR("invalid pcie smmu domain\n");
 			ipa_assert();
 		}
-		ret = iommu_map(pcie_smmu_domain, iova_p, pa_p, size_p, prot);
+		ret = iommu_map(pcie_smmu_domain, iova_p, pa_p, size_p, prot, GFP_KERNEL);
 
 		if (ret) {
 			IPA_MPM_ERR("PCIe IOMMU returned failure, ret = %d\n",
@@ -834,8 +834,7 @@ static u32 ipa_mpm_smmu_map_doorbell(enum mhip_smmu_domain_type smmu_domain,
 				IPA_MPM_ERR("invalid IPA smmu domain\n");
 				ipa_assert();
 			}
-			ret = iommu_map(pcie_smmu_domain,
-					iova_p, pa_p, size_p, prot);
+			ret = iommu_map(pcie_smmu_domain, iova_p, pa_p, size_p, prot, GFP_KERNEL);
 			if (ret) {
 				IPA_MPM_ERR("PCIe doorbell mapping failed\n");
 				ipa_assert();
@@ -3288,13 +3287,13 @@ fail_probe:
 	return -EFAULT;
 }
 
-static int ipa_mpm_remove(struct platform_device *pdev)
+static void ipa_mpm_remove(struct platform_device *pdev)
 {
 	IPA_MPM_FUNC_ENTRY();
 
 	mhi_driver_unregister(&mhi_driver);
 	IPA_MPM_FUNC_EXIT();
-	return 0;
+	return;
 }
 
 static const struct of_device_id ipa_mpm_dt_match[] = {
@@ -3585,3 +3584,5 @@ int ipa3_qmi_reg_dereg_for_bw(bool bw_reg)
 
 MODULE_LICENSE("GPL v2");
 MODULE_DESCRIPTION("MHI Proxy Manager Driver");
+
+MODULE_IMPORT_NS("DMA_BUF");

@@ -1,3 +1,22 @@
+export CONFIG_ARCH_KALAMA := y
+PD_ROOT := $(abspath $(src)/../../../../platform-drivers)
+IPA_ROOT := $(abspath $(src)/../../..)
+# SPDX-License-Identifier: GPL-2.0
+LINUXINCLUDE := -I$(PD_ROOT)/include/conn_compat/override_inc -I$(PD_ROOT)/include/conn_compat/override_inc/uapi -I$(PD_ROOT)/include/shared_compat/gunyah_override_inc -I$(PD_ROOT)/include/shared_compat/gunyah_override_inc/uapi $(LINUXINCLUDE)
+K618_COMMON_FLAGS := -include $(PD_ROOT)/include/shared_compat/k618_compat.h \
+             -include $(PD_ROOT)/include/conn_compat/conn_mm_compat.h \
+             -I$(PD_ROOT)/include/shared_compat/include \
+             -I$(PD_ROOT)/include/shared_compat/include/uapi \
+             -I$(PD_ROOT)/include/shared_compat/arch_arm64_include \
+             -I$(PD_ROOT)/include/conn_compat/internal_inc \
+             -fno-sanitize=array-bounds -fno-sanitize=local-bounds -Wno-array-bounds \
+             -Wno-macro-redefined -Wno-missing-prototypes -Wno-unused-function -Wno-unused-variable \
+             -Wno-unused-but-set-variable -Wno-unused-but-set-parameter -Wno-implicit-fallthrough \
+             -Wno-format -Wno-enum-conversion -Wno-cast-function-type-strict \
+             -Wno-incompatible-pointer-types-discards-qualifiers 
+ccflags-y += $(K618_COMMON_FLAGS)
+subdir-ccflags-y += $(K618_COMMON_FLAGS)
+
 # SPDX-License-Identifier: GPL-2.0-only
 DATAIPADRVTOP = $(srctree)/techpack/dataipa/drivers/platform/msm
 
@@ -17,35 +36,35 @@ endif
 
 #MSM - Vendor SI
 ifeq ($(CONFIG_ARCH_WAIPIO), y)
-DATAIPADRVTOP = $(srctree)/../../vendor/qcom/opensource/dataipa/drivers/platform/msm
-LINUXINCLUDE    += -include $(srctree)/../../vendor/qcom/opensource/dataipa/config/dataipa_vendor.h
-include $(srctree)/../../vendor/qcom/opensource/dataipa/config/dataipa_GKI.conf
+DATAIPADRVTOP = $(IPA_ROOT)/drivers/platform/msm
+LINUXINCLUDE    += -include $(IPA_ROOT)/config/dataipa_vendor.h
+include $(IPA_ROOT)/config/dataipa_GKI.conf
 ifeq ($(CONFIG_LOCALVERSION), "-gki-consolidate")
-include $(srctree)/../../vendor/qcom/opensource/dataipa/config/dataipa_GKI_consolidate.conf
-LINUXINCLUDE    += -include $(srctree)/../../vendor/qcom/opensource/dataipa/config/dataipa_debug.h
+include $(IPA_ROOT)/config/dataipa_GKI_consolidate.conf
+LINUXINCLUDE    += -include $(IPA_ROOT)/config/dataipa_debug.h
 endif
 endif
 
 ifeq ($(filter $(CONFIG_ARCH_KALAMA) $(CONFIG_ARCH_CROW), y), y)
 ifneq ($(CONFIG_KALAMA_IPA_LE), y)
-DATAIPADRVTOP = $(srctree)/../../vendor/qcom/opensource/dataipa/drivers/platform/msm
-LINUXINCLUDE    += -include $(srctree)/../../vendor/qcom/opensource/dataipa/config/dataipa_vendor.h
-include $(srctree)/../../vendor/qcom/opensource/dataipa/config/dataipa_GKI.conf
+DATAIPADRVTOP = $(IPA_ROOT)/drivers/platform/msm
+LINUXINCLUDE    += -include $(IPA_ROOT)/config/dataipa_vendor.h
+include $(IPA_ROOT)/config/dataipa_GKI.conf
 ifeq ($(CONFIG_LOCALVERSION), "-gki-consolidate")
-include $(srctree)/../../vendor/qcom/opensource/dataipa/config/dataipa_GKI_consolidate.conf
-LINUXINCLUDE    += -include $(srctree)/../../vendor/qcom/opensource/dataipa/config/dataipa_debug.h
+include $(IPA_ROOT)/config/dataipa_GKI_consolidate.conf
+LINUXINCLUDE    += -include $(IPA_ROOT)/config/dataipa_debug.h
 endif
 endif
 endif
 
 ifeq ($(filter $(CONFIG_ARCH_KHAJE) $(CONFIG_ARCH_MONACO) $(CONFIG_ARCH_TRINKET) $(CONFIG_ARCH_SCUBA), y), y)
 ifneq ($(CONFIG_SCUBA_IPA_LE), y)
-DATAIPADRVTOP = $(srctree)/../../vendor/qcom/opensource/dataipa/drivers/platform/msm
-LINUXINCLUDE    += -include $(srctree)/../../vendor/qcom/opensource/dataipa/config/dataipa_vendor_ipav4.h
-include $(srctree)/../../vendor/qcom/opensource/dataipa/config/dataipa_GKI_ipav4.conf
+DATAIPADRVTOP = $(IPA_ROOT)/drivers/platform/msm
+LINUXINCLUDE    += -include $(IPA_ROOT)/config/dataipa_vendor_ipav4.h
+include $(IPA_ROOT)/config/dataipa_GKI_ipav4.conf
 ifeq ($(CONFIG_LOCALVERSION), "-gki-consolidate")
-include $(srctree)/../../vendor/qcom/opensource/dataipa/config/dataipa_GKI_consolidate.conf
-LINUXINCLUDE    += -include $(srctree)/../../vendor/qcom/opensource/dataipa/config/dataipa_debug.h
+include $(IPA_ROOT)/config/dataipa_GKI_consolidate.conf
+LINUXINCLUDE    += -include $(IPA_ROOT)/config/dataipa_debug.h
 endif
 endif
 endif

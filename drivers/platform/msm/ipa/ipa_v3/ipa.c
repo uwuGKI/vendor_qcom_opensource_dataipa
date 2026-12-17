@@ -1,3 +1,5 @@
+#include <linux/netdevice.h>
+static inline int qcom_scm_mem_protect_region_id(phys_addr_t p, size_t sz) { (void)p; (void)sz; return 0; }
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2012-2021, The Linux Foundation. All rights reserved.
@@ -7175,6 +7177,7 @@ void ipa3_dec_client_disable_clks_delay_wq(
 		&ipa_dec_clients_disable_clks_on_suspend_irq_wq_work, delay))
 		IPAERR("Scheduling delayed work failed\n");
 }
+#ifndef CONFIG_DISABLE_IPA_WAKELOCKS
 /**
  * ipa3_inc_acquire_wakelock() - Increase active clients counter, and
  * acquire wakelock if necessary
@@ -7215,6 +7218,16 @@ void ipa3_dec_release_wakelock(void)
 		__pm_relax(ipa3_ctx->w_lock);
 	spin_unlock_irqrestore(&ipa3_ctx->wakelock_ref_cnt.spinlock, flags);
 }
+#else
+inline void ipa3_inc_acquire_wakelock(void)
+{
+	pr_debug("%s: Stub ipa wakelock fn\n", __func__);
+}
+inline void ipa3_dec_release_wakelock(void)
+{
+	pr_debug("%s: Stub ipa wakelock fn\n", __func__);
+}
+#endif
 
 int ipa3_set_clock_plan_from_pm(int idx)
 {
@@ -7760,14 +7773,18 @@ static int ipa3_alloc_gsi_channel(void)
 
 static inline void ipa3_enable_napi_lan_rx(void)
 {
-	if (ipa3_ctx->lan_rx_napi_enable)
+	if (ipa3_ctx->lan_rx_napi_enable) {
 		napi_enable(&ipa3_ctx->napi_lan_rx);
+		ipa3_ctx->napi_lan_rx_enabled = true;
+	}
 }
 
 static inline void ipa3_disable_napi_lan_rx(void)
 {
-	if (ipa3_ctx->lan_rx_napi_enable)
+	if (ipa3_ctx->napi_lan_rx_enabled) {
 		napi_disable(&ipa3_ctx->napi_lan_rx);
+		ipa3_ctx->napi_lan_rx_enabled = false;
+	}
 }
 
 static inline void ipa3_register_to_fmwk(void)
@@ -9081,24 +9098,28 @@ static int ipa3_lan_poll(struct napi_struct *napi, int budget)
 	return rcvd_pkts;
 }
 
-static inline void ipa3_enable_napi_netdev(void)
+static int ipa3_enable_napi_netdev(void)
 {
-	if (ipa3_ctx->lan_rx_napi_enable || ipa3_ctx->tx_napi_enable) {
-		init_dummy_netdev(&ipa3_ctx->generic_ndev);
-		if(ipa3_ctx->lan_rx_napi_enable) {
-			netif_napi_add(
-				&ipa3_ctx->generic_ndev,
-				&ipa3_ctx->napi_lan_rx,
-				ipa3_lan_poll,
-				NAPI_WEIGHT);
-		}
-	}
+	if (!ipa3_ctx->lan_rx_napi_enable && !ipa3_ctx->tx_napi_enable)
+		return 0;
+	ipa3_ctx->generic_ndev = alloc_netdev_dummy(0);
+	if (!ipa3_ctx->generic_ndev)
+		return -ENOMEM;
+	if (ipa3_ctx->lan_rx_napi_enable)
+		netif_napi_add_weight(ipa3_ctx->generic_ndev, &ipa3_ctx->napi_lan_rx,
+				      ipa3_lan_poll, NAPI_WEIGHT);
+	return 0;
 }
 
-static inline void ipa3_disable_napi_netdev(void)
+static void ipa3_disable_napi_netdev(void)
 {
+	if (!ipa3_ctx->generic_ndev)
+		return;
+	ipa3_disable_napi_lan_rx();
 	if (ipa3_ctx->lan_rx_napi_enable)
 		netif_napi_del(&ipa3_ctx->napi_lan_rx);
+	free_netdev(ipa3_ctx->generic_ndev);
+	ipa3_ctx->generic_ndev = NULL;
 }
 
 static u32 get_tx_wrapper_cache_size(u32 cache_size)
@@ -9721,7 +9742,7 @@ static int ipa3_pre_init(const struct ipa3_plat_drv_res *resource_p,
 	spin_lock_init(&ipa3_ctx->wc_memb.ipa_tx_mul_spinlock);
 	INIT_LIST_HEAD(&ipa3_ctx->wc_memb.wlan_comm_desc_list);
 
-	ipa3_ctx->cdev.class = class_create(THIS_MODULE, DRV_NAME);
+	ipa3_ctx->cdev.class = class_create(DRV_NAME);
 
 	result = alloc_chrdev_region(&ipa3_ctx->cdev.dev_num, 0, 1, DRV_NAME);
 	if (result) {
@@ -9738,6 +9759,7 @@ static int ipa3_pre_init(const struct ipa3_plat_drv_res *resource_p,
 		goto fail_device_create;
 	}
 
+#ifndef CONFIG_DISABLE_IPA_WAKELOCKS
 	/* Register a wakeup source. */
 	ipa3_ctx->w_lock =
 		wakeup_source_register(&ipa_pdev->dev, "IPA_WS");
@@ -9747,6 +9769,7 @@ static int ipa3_pre_init(const struct ipa3_plat_drv_res *resource_p,
 		goto fail_w_source_register;
 	}
 	spin_lock_init(&ipa3_ctx->wakelock_ref_cnt.spinlock);
+#endif
 
 	/* Initialize Power Management framework */
 	result = ipa_pm_init(&ipa3_res.pm_init);
@@ -9822,7 +9845,9 @@ static int ipa3_pre_init(const struct ipa3_plat_drv_res *resource_p,
 		ipa3_proxy_clk_unvote();
 
 	/* Create the dummy netdev for LAN RX NAPI*/
-	ipa3_enable_napi_netdev();
+	result = ipa3_enable_napi_netdev();
+	if (result)
+		goto fail_wwan_init;
 
 	result = ipa3_wwan_init();
 	if (result) {
@@ -9887,11 +9912,13 @@ fail_gsi_pre_fw_load_init:
 	ipa3_dma_shutdown();
 fail_ipa_dma_setup:
 	ipa_pm_destroy();
-fail_w_source_register:
-	device_destroy(ipa3_ctx->cdev.class, ipa3_ctx->cdev.dev_num);
 fail_ipa_pm_init:
+#ifndef CONFIG_DISABLE_IPA_WAKELOCKS
 	wakeup_source_unregister(ipa3_ctx->w_lock);
 	ipa3_ctx->w_lock = NULL;
+fail_w_source_register:
+#endif
+	device_destroy(ipa3_ctx->cdev.class, ipa3_ctx->cdev.dev_num);
 fail_device_create:
 	unregister_chrdev_region(ipa3_ctx->cdev.dev_num, 1);
 fail_alloc_chrdev_region:
@@ -10663,11 +10690,16 @@ static int get_ipa_dts_configuration(struct platform_device *pdev,
 	/* Get IPA GSI IRQ number */
 	resource = platform_get_resource_byname(pdev, IORESOURCE_IRQ,
 			"gsi-irq");
-	if (!resource) {
-		IPAERR(":get resource failed for gsi-irq\n");
-		return -ENODEV;
+	if (resource) {
+		ipa_drv_res->transport_irq = resource->start;
+	} else {
+		int dyn_irq = platform_get_irq_byname_optional(pdev, "gsi-irq");
+		if (dyn_irq <= 0) {
+			IPAERR(":get resource failed for gsi-irq\n");
+			return -ENODEV;
+		}
+		ipa_drv_res->transport_irq = dyn_irq;
 	}
-	ipa_drv_res->transport_irq = resource->start;
 	IPADBG(": gsi-irq = %d\n", ipa_drv_res->transport_irq);
 
 	/* Get IPA pipe mem start ofst */
@@ -10686,11 +10718,16 @@ static int get_ipa_dts_configuration(struct platform_device *pdev,
 	/* Get IPA IRQ number */
 	resource = platform_get_resource_byname(pdev, IORESOURCE_IRQ,
 			"ipa-irq");
-	if (!resource) {
-		IPAERR(":get resource failed for ipa-irq\n");
-		return -ENODEV;
+	if (resource) {
+		ipa_drv_res->ipa_irq = resource->start;
+	} else {
+		int dyn_irq = platform_get_irq_byname_optional(pdev, "ipa-irq");
+		if (dyn_irq <= 0) {
+			IPAERR(":get resource failed for ipa-irq\n");
+			return -ENODEV;
+		}
+		ipa_drv_res->ipa_irq = dyn_irq;
 	}
-	ipa_drv_res->ipa_irq = resource->start;
 	IPADBG(":ipa-irq = %d\n", ipa_drv_res->ipa_irq);
 
 	result = of_property_read_u32(pdev->dev.of_node, "qcom,ee",
@@ -12107,7 +12144,7 @@ int ipa3_iommu_map(struct iommu_domain *domain,
 	if (cb->is_cache_coherent)
 		prot |= IOMMU_CACHE;
 
-	return iommu_map_atomic(domain, iova, paddr, size, prot);
+	return iommu_map(domain, iova, paddr, size, prot, GFP_ATOMIC);
 }
 EXPORT_SYMBOL(ipa3_iommu_map);
 
@@ -12475,13 +12512,34 @@ static void __exit ipa_module_exit(void)
 		ipa3_ctx->hw_stats = NULL;
 	}
 	unregister_pm_notifier(&ipa_pm_notifier);
+	/* Stop and detach every remaining dummy-device NAPI before releasing it. */
+	if (ipa3_ctx->generic_ndev) {
+		struct napi_struct *napi, *next;
+
+		ipa3_disable_napi_lan_rx();
+		list_for_each_entry_safe(napi, next,
+					 &ipa3_ctx->generic_ndev->napi_list, dev_list) {
+			if (napi != &ipa3_ctx->napi_lan_rx)
+				napi_disable(napi);
+			netif_napi_del(napi);
+		}
+		free_netdev(ipa3_ctx->generic_ndev);
+		ipa3_ctx->generic_ndev = NULL;
+	}
 	kfree(ipa3_ctx);
 	ipa3_ctx = NULL;
 }
 module_exit(ipa_module_exit);
 
+/* The MDT path already imports qcom_mdt_load from mdt_loader. */
+#if !IS_ENABLED(CONFIG_QCOM_MDT_LOADER)
 MODULE_SOFTDEP("pre: subsys-pil-tz");
+#endif
+#if IS_MODULE(CONFIG_ARM_SMMU)
+MODULE_SOFTDEP("pre: arm_smmu");
+#elif !IS_ENABLED(CONFIG_ARM_SMMU)
 MODULE_SOFTDEP("pre: qcom-arm-smmu-mod");
+#endif
 MODULE_LICENSE("GPL v2");
 MODULE_DESCRIPTION("IPA HW device driver");
 
@@ -12501,3 +12559,5 @@ module_param(emulation_type, uint, 0000);
 MODULE_PARM_DESC(
 	emulation_type,
 	"emulation_type=N N can be 13 for IPA 3.5.1, 14 for IPA 4.0, 17 for IPA 4.5");
+
+MODULE_IMPORT_NS("DMA_BUF");

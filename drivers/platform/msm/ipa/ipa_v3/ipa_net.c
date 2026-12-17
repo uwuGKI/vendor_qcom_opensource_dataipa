@@ -49,3 +49,5 @@ module_exit(ipa_late_exit);
 MODULE_LICENSE("GPL v2");
 MODULE_DESCRIPTION("IPA late init module");
 
+
+MODULE_IMPORT_NS("DMA_BUF");
