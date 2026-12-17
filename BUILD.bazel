@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: GPL-2.0
+
+load("//build/kernel/kleaf:kernel.bzl", "kernel_module")
+
+package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "dataipa_headers",
+    srcs = glob(["config/**", "drivers/**/*.h"]),
+)
+
+kernel_module(
+    name = "dataipa_modules",
+    srcs = glob(
+        [
+            "Kbuild",
+            "Makefile",
+            "config/**",
+            "drivers/**/*.c",
+            "drivers/**/*.h",
+            "drivers/**/Kbuild",
+            "drivers/**/Makefile",
+        ],
+        exclude = ["dt/**"],
+    ) + [
+        "//vendor/qcom/opensource/platform-drivers:conn_compat_sources",
+        "//vendor/qcom/opensource/platform-drivers:shared_compat_sources",
+    ],
+    outs = [
+        "drivers/platform/msm/gsi/gsim.ko",
+        "drivers/platform/msm/ipa/ipa_clients/ipa_clientsm.ko",
+        "drivers/platform/msm/ipa/ipa_clients/rndisipam.ko",
+        "drivers/platform/msm/ipa/ipam.ko",
+        "drivers/platform/msm/ipa/ipanetm.ko",
+    ],
+    kernel_build = "//device/oneplus/aston:aston_kernel",
+    makefile = ["Makefile"],
+    deps = [
+        "//vendor/qcom/opensource/platform-drivers:clk-qcom",
+        "//vendor/qcom/opensource/platform-drivers:pinctrl-msm",
+        "//vendor/qcom/opensource/platform-drivers:qcom-dma-heaps",
+        "//vendor/qcom/opensource/platform-drivers:qcom_rpmh",
+        "//vendor/qcom/opensource/platform-drivers:platform_modules",
+    ],
+)
